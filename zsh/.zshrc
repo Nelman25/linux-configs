@@ -126,10 +126,19 @@ alias ls="eza --icons"
 alias ll="eza -l --icons --git"
 alias la="eza -la --icons --git"
 
-# gnu stow aliases
-
+# _________________________________________________________
+# GNU STOW ALIASES
 # deploy or update ALL packages inside dotfiles directory simultaneously
 alias dots-deploy="cd ~/.dotfiles && stow */"
 
 # unstow (completely remove symlinks) to safely reset system state
 alias dots-reap="cd ~/.dotfiles && stow -D */"
+
+# _________________________________________________________
+# SSH AGENT
+# Initialize agent and pre-load your primary key deployment token
+if [ -z "$SSH_AUTH_SOCK" ]; then
+    eval "$(ssh-agent -s)" > /dev/null
+    # Safely look for your key and register it quietly
+    [ -f ~/.ssh/id_ed25519 ] && ssh-add ~/.ssh/id_ed25519 2>/dev/null
+fi

@@ -1,1 +1,59 @@
-{}
+{
+  "custom/recorder": {
+    "icon": {
+      "idle": "󰕧",
+      "recording": "󰑊",
+      "default": "󰕧"
+    },
+    "label": "{text}",
+    "tooltip": "{tooltip}",
+    "execute": "/home/nelman/.local/bin/screen-record status",
+    "executeOnAction": "/home/nelman/.local/bin/screen-record status",
+    "interval": 1000,
+    "hideOnEmpty": false,
+    "actions": {
+      "onLeftClick": "/home/nelman/.local/bin/screen-record toggle-screen",
+      "onRightClick": "/home/nelman/.local/bin/screen-record toggle-region",
+      "onMiddleClick": "/home/nelman/.local/bin/screen-record open-dir"
+    }
+  },
+  "custom/wifi": {
+    "icon": {
+      "ethernet": "󰈀",
+      "wifi-strong": "󰤨",
+      "wifi-mid": "󰤢",
+      "wifi-weak": "󰤟",
+      "disconnected": "󰤭",
+      "off": "󰤮",
+      "default": "󰤨"
+    },
+    "label": "{text}",
+    "tooltip": "{tooltip}",
+    "execute": "/home/nelman/.local/bin/panel-wifi status",
+    "executeOnAction": "/home/nelman/.local/bin/panel-wifi status",
+    "interval": 4000,
+    "hideOnEmpty": false,
+    "actions": {
+      "onLeftClick": "/home/nelman/.local/bin/panel-wifi open",
+      "onRightClick": "/home/nelman/.local/bin/panel-wifi toggle"
+    }
+  },
+  "custom/bluetooth": {
+    "icon": {
+      "connected": "󰂱",
+      "on": "󰂯",
+      "off": "󰂲",
+      "default": "󰂯"
+    },
+    "label": "{text}",
+    "tooltip": "{tooltip}",
+    "execute": "/home/nelman/.local/bin/panel-bluetooth status",
+    "executeOnAction": "/home/nelman/.local/bin/panel-bluetooth status",
+    "interval": 4000,
+    "hideOnEmpty": false,
+    "actions": {
+      "onLeftClick": "/home/nelman/.local/bin/panel-bluetooth open",
+      "onRightClick": "/home/nelman/.local/bin/panel-bluetooth toggle"
+    }
+  }
+}

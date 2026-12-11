@@ -1,4 +1,4 @@
-font-family = JetBrains Mono
+font-family = JetBrainsMono Nerd Font
 font-size = 12
 
 background-opacity = 0.65
@@ -11,6 +11,6 @@ cursor-style-blink = true
 
 shell-integration = zsh
 
-theme = Hybrid
+theme = Gruvbox Dark Hard
 
 

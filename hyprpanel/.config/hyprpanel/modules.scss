@@ -1,0 +1,43 @@
+@include styleModule(
+  "cmodule-recorder",
+  (
+    "text-color": #9ece6a,
+    "icon-color": #7f8a5a,
+    "icon-background": #0c0c09,
+    "label-background": #0c0c09,
+    "inner-spacing": 0.25em,
+    "border-enabled": true,
+    "border-color": #7f8a5a,
+  )
+);
+@include styleModule(
+  "cmodule-wifi",
+  (
+    "text-color": #e6f0c2,
+    "icon-color": #7f8a5a,
+    "icon-background": #0c0c09,
+    "label-background": #0c0c09,
+    "inner-spacing": 0em,
+    "border-enabled": true,
+    "border-color": #7f8a5a,
+  )
+);
+
+@include styleModule(
+  "cmodule-bluetooth",
+  (
+    "text-color": #9ece6a,
+    "icon-color": #7f8a5a,
+    "icon-background": #0c0c09,
+    "label-background": #0c0c09,
+    "inner-spacing": 0.25em,
+    "border-enabled": true,
+    "border-color": #7f8a5a,
+  )
+);
+
+/* Crisp app logos in notification cards and popups */
+.notification-icon {
+  font-size: 1.85rem;
+  margin-right: 0.45rem;
+}

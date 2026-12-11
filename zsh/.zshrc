@@ -1,5 +1,5 @@
 # Display system info on terminal startup
-sleep 0.1 && fastfetch
+# sleep 0.1 && fastfetch
 
 # Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
 # Initialization code that may require console input (password prompts, [y/n]
@@ -134,3 +134,14 @@ alias dots-deploy="cd ~/.dotfiles && stow */"
 # unstow (completely remove symlinks) to safely reset system state
 alias dots-reap="cd ~/.dotfiles && stow -D */"
 
+
+
+# Added by Antigravity CLI installer
+export PATH="/home/nelman/.local/bin:$PATH"
+
+
+# Auto-start ssh-agent and add key on terminal launch
+if [ -z "$SSH_AUTH_SOCK" ] ; then
+  eval "$(ssh-agent -s)" > /dev/null
+  ssh-add ~/.ssh/id_ed25519 2>/dev/null
+fi

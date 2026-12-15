@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+OUTPUT_DIR="${HOME}/Videos/Screencasts"
+STATE_FILE="/tmp/last_recording_path"
+RENDER_DEV="/dev/dri/renderD128"
+
+is_recording() {
+    pgrep -x wf-recorder >/dev/null 2>&1
+}
+
+notify() {
+    notify-send -a "Screen Recorder" -i video-x-generic "$@"
+}
+
+has_vaapi_h264() {
+    if [[ ! -e "$RENDER_DEV" ]]; then
+        return 1
+    fi
+    if command -v vainfo >/dev/null 2>&1; then
+        vainfo --display drm --device "$RENDER_DEV" 2>/dev/null \
+            | grep -qE 'VAProfileH264(Main|High|ConstrainedBaseline).*VAEntrypointEncSlice'
+        return $?
+    fi
+    return 1
+}
+
+start_recording() {
+    local mode="${1:-screen}"
+
+    if ! command -v wf-recorder >/dev/null 2>&1; then
+        notify "wf-recorder not installed" "Install wf-recorder to enable screen recording."
+        exit 1
+    fi
+
+    if is_recording; then
+        stop_recording
+        exit 0
+    fi
+
+    mkdir -p "$OUTPUT_DIR"
+    local output_path="${OUTPUT_DIR}/recording_$(date +%Y-%m-%d_%H-%M-%S).mp4"
+
+    local -a args=()
+
+    # Target: focused monitor or drag-selected region
+    if [[ "$mode" == "region" ]]; then
+        if pgrep -x slurp >/dev/null 2>&1; then
+            pkill -x slurp
+            exit 0
+        fi
+        local geometry
+        geometry="$(slurp -d 2>/dev/null || true)"
+        if [[ -z "$geometry" ]]; then
+            exit 0
+        fi
+        args+=(-g "$geometry")
+    else
+        local focused_monitor
+        focused_monitor="$(hyprctl monitors -j 2>/dev/null | jq -r '.[] | select(.focused == true) | .name' | head -n 1)"
+        if [[ -n "$focused_monitor" ]]; then
+            args+=(-o "$focused_monitor")
+        fi
+    fi
+
+    # System / desktop audio via PipeWire default sink monitor
+    local default_sink
+    default_sink="$(pactl get-default-sink 2>/dev/null || true)"
+    if [[ -n "$default_sink" ]]; then
+        args+=("--audio=${default_sink}.monitor")
+    fi
+
+    # Intel VA-API hardware H.264 encoding (60 fps), with safe software fallback
+    args+=(-r 60)
+    if has_vaapi_h264; then
+        args+=(-d "$RENDER_DEV" -c h264_vaapi -p qp=22)
+    else
+        args+=(-c libx264 -p preset=veryfast -p crf=23 -x yuv420p)
+    fi
+
+    args+=(-f "$output_path")
+
+    echo "$output_path" >"$STATE_FILE"
+    nohup wf-recorder "${args[@]}" >/tmp/screen-record.log 2>&1 &
+    disown
+
+    # Brief check that wf-recorder didn't immediately fail
+    sleep 0.3
+    if is_recording; then
+        if [[ "$mode" == "region" ]]; then
+            notify "Recording started" "Capturing selected region (with desktop audio)"
+        else
+            notify "Recording started" "Capturing ${focused_monitor:-screen} (with desktop audio)"
+        fi
+    else
+        local err_msg
+        err_msg="$(tail -n 3 /tmp/screen-record.log 2>/dev/null || echo 'See /tmp/screen-record.log')"
+        notify "Recording failed" "$err_msg"
+        exit 1
+    fi
+}
+
+stop_recording() {
+    if ! is_recording; then
+        exit 0
+    fi
+
+    pkill -SIGINT -x wf-recorder || true
+
+    # Wait up to 5s for wf-recorder to flush and finalize the MP4 container
+    local i=0
+    while is_recording && (( i < 50 )); do
+        sleep 0.1
+        (( i++ )) || true
+    done
+
+    local output_path=""
+    if [[ -f "$STATE_FILE" ]]; then
+        output_path="$(cat "$STATE_FILE" 2>/dev/null || true)"
+    fi
+
+    if [[ -n "$output_path" && -f "$output_path" ]]; then
+        notify "Recording saved" "$(basename "$output_path")\n${OUTPUT_DIR}"
+    else
+        notify "Recording stopped" "Saved in ${OUTPUT_DIR}"
+    fi
+}
+
+print_status() {
+    local pid
+    pid="$(pgrep -x wf-recorder | head -n 1 || true)"
+    if [[ -n "$pid" ]]; then
+        local elapsed_sec
+        elapsed_sec="$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ' || echo 0)"
+        elapsed_sec="${elapsed_sec:-0}"
+        local mins=$(( elapsed_sec / 60 ))
+        local secs=$(( elapsed_sec % 60 ))
+        local timer
+        printf -v timer "%02d:%02d" "$mins" "$secs"
+        jq -nc --arg t "$timer" '{
+            alt: "recording",
+            text: $t,
+            tooltip: ("Recording in progress (" + $t + ")\nClick to stop")
+        }'
+    else
+        jq -nc '{
+            alt: "idle",
+            text: "",
+            tooltip: "Screen Record\nLeft-click: Fullscreen | Right-click: Region | Middle-click: Open folder"
+        }'
+    fi
+}
+
+open_dir() {
+    mkdir -p "$OUTPUT_DIR"
+    if command -v xdg-open >/dev/null 2>&1 && [[ -n "$(xdg-mime query default inode/directory 2>/dev/null || true)" ]]; then
+        nohup xdg-open "$OUTPUT_DIR" >/dev/null 2>&1 &
+        disown
+    else
+        nohup ghostty -e yazi "$OUTPUT_DIR" >/dev/null 2>&1 &
+        disown
+    fi
+}
+
+case "${1:-status}" in
+    toggle-screen|screen)
+        start_recording "screen"
+        ;;
+    toggle-region|region)
+        start_recording "region"
+        ;;
+    stop)
+        stop_recording
+        ;;
+    status)
+        print_status
+        ;;
+    open-dir)
+        open_dir
+        ;;
+    *)
+        echo "Usage: $0 {toggle-screen|toggle-region|stop|status|open-dir}" >&2
+        exit 1
+        ;;
+esac

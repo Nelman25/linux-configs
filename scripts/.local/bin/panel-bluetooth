@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_CLASS="com.panel.tui"
+
+notify() {
+    notify-send -a "Bluetooth" -i bluetooth "$@"
+}
+
+print_status() {
+    local powered
+    powered="$(bluetoothctl show 2>/dev/null | awk '/Powered:/ {print $2; exit}' || echo "no")"
+    if [[ "$powered" != "yes" ]]; then
+        jq -nc '{
+            alt: "off",
+            text: "",
+            tooltip: "Bluetooth Off\nLeft-click: Bluetooth Manager | Right-click: Turn On"
+        }'
+        return
+    fi
+
+    local connected
+    connected="$(bluetoothctl devices Connected 2>/dev/null | sed 's/^Device [^ ]* //' || true)"
+    if [[ -n "$connected" ]]; then
+        local count names
+        count="$(echo "$connected" | wc -l | tr -d ' ')"
+        names="$(echo "$connected" | paste -sd ', ' -)"
+        local tip="Connected: ${names}"$'\n'"Left-click: Bluetooth Manager | Right-click: Turn Off"
+        jq -nc --arg text "$count" --arg tip "$tip" '{
+            alt: "connected",
+            text: $text,
+            tooltip: $tip
+        }'
+    else
+        jq -nc '{
+            alt: "on",
+            text: "",
+            tooltip: "Bluetooth On (No devices connected)\nLeft-click: Bluetooth Manager | Right-click: Turn Off"
+        }'
+    fi
+}
+
+open_manager() {
+    if command -v bluetui >/dev/null 2>&1; then
+        local existing_pid
+        existing_pid="$(hyprctl clients -j 2>/dev/null | jq -r '.[] | select(.class == "com.panel.tui" and .title == "Bluetooth") | .pid' | head -n 1 || true)"
+        if [[ -n "$existing_pid" && "$existing_pid" != "null" ]]; then
+            kill "$existing_pid" 2>/dev/null || true
+            return
+        fi
+        nohup ghostty --class="$APP_CLASS" --title="Bluetooth" -e bluetui >/dev/null 2>&1 &
+        disown
+    elif command -v blueman-manager >/dev/null 2>&1; then
+        if pgrep -x blueman-manager >/dev/null 2>&1; then
+            pkill -x blueman-manager
+            return
+        fi
+        nohup blueman-manager >/dev/null 2>&1 &
+        disown
+    else
+        notify "Bluetooth Manager missing" "Install bluetui or blueman-manager."
+    fi
+}
+
+toggle_power() {
+    local powered
+    powered="$(bluetoothctl show 2>/dev/null | awk '/Powered:/ {print $2; exit}' || echo "no")"
+    if [[ "$powered" == "yes" ]]; then
+        bluetoothctl power off >/dev/null 2>&1 || true
+        notify "Bluetooth Off" "Bluetooth adapter powered off"
+    else
+        bluetoothctl power on >/dev/null 2>&1 || true
+        notify "Bluetooth On" "Bluetooth adapter powered on"
+    fi
+}
+
+case "${1:-status}" in
+    status) print_status ;;
+    open)   open_manager ;;
+    toggle) toggle_power ;;
+    *)
+        echo "Usage: $0 {status|open|toggle}" >&2
+        exit 1
+        ;;
+esac

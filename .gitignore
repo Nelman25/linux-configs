@@ -1,0 +1,19 @@
+# OS / editor noise
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Empty runtime theme directory
+btop/.config/btop/themes/
+
+# Security guardrails — NEVER commit secrets, private keys, or credentials
+*.pem
+*.key
+*.secret
+id_*
+known_hosts*
+.git-credentials
+.gnupg/
+.env
+.env.*

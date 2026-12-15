@@ -1,0 +1,476 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+THEME="${HOME}/.config/rofi/wifi.rasi"
+COMPACT_OVERRIDE='window { width: 420px; } box-actions { enabled: false; } listview { enabled: false; }'
+
+notify() {
+    notify-send -a "Network" -i network-wireless "$@"
+}
+
+escape_pango() {
+    local s="$1"
+    s="${s//&/&amp;}"
+    s="${s//</&lt;}"
+    s="${s//>/&gt;}"
+    printf '%s' "$s"
+}
+
+signal_icon() {
+    local sig="${1:-0}"
+    if (( sig >= 75 )); then
+        printf '󰤨'
+    elif (( sig >= 50 )); then
+        printf '󰤥'
+    elif (( sig >= 25 )); then
+        printf '󰤢'
+    else
+        printf '󰤟'
+    fi
+}
+
+get_active_wifi_ssid() {
+    nmcli -t -f TYPE,STATE,CONNECTION dev status 2>/dev/null \
+        | awk -F: '$1=="wifi" && $2=="connected" {print $3; exit}'
+}
+
+print_status() {
+    local eth_line
+    eth_line="$(nmcli -t -f TYPE,STATE,CONNECTION,DEVICE dev status 2>/dev/null | awk -F: '$1=="ethernet" && $2=="connected" {print; exit}')"
+    if [[ -n "$eth_line" ]]; then
+        local conn dev ip
+        conn="$(echo "$eth_line" | cut -d: -f3)"
+        dev="$(echo "$eth_line" | cut -d: -f4)"
+        ip="$(nmcli -t -f IP4.ADDRESS dev show "$dev" 2>/dev/null | head -n 1 | cut -d: -f2 || true)"
+        jq -nc --arg tip "Ethernet: ${conn}${ip:+ ($ip)}"$'\n'"Left-click: Wi-Fi Menu | Right-click: Toggle Wi-Fi" '{
+            alt: "ethernet",
+            text: "",
+            tooltip: $tip
+        }'
+        return
+    fi
+
+    local radio
+    radio="$(nmcli radio wifi 2>/dev/null || echo "disabled")"
+    if [[ "$radio" != "enabled" ]]; then
+        jq -nc '{
+            alt: "off",
+            text: "",
+            tooltip: "Wi-Fi Off\nLeft-click: Wi-Fi Menu | Right-click: Turn Wi-Fi On"
+        }'
+        return
+    fi
+
+    local wifi_dev
+    wifi_dev="$(nmcli -t -f TYPE,STATE,CONNECTION,DEVICE dev status 2>/dev/null | awk -F: '$1=="wifi" && $2=="connected" {print; exit}')"
+    if [[ -z "$wifi_dev" ]]; then
+        jq -nc '{
+            alt: "disconnected",
+            text: "",
+            tooltip: "Wi-Fi Disconnected\nLeft-click: Wi-Fi Menu | Right-click: Turn Wi-Fi Off"
+        }'
+        return
+    fi
+
+    local ssid dev signal ip alt
+    ssid="$(echo "$wifi_dev" | cut -d: -f3)"
+    dev="$(echo "$wifi_dev" | cut -d: -f4)"
+    signal="$(nmcli -t -f ACTIVE,SIGNAL dev wifi 2>/dev/null | awk -F: '$1=="yes" {print $2; exit}' || true)"
+    signal="${signal:-0}"
+    ip="$(nmcli -t -f IP4.ADDRESS dev show "$dev" 2>/dev/null | head -n 1 | cut -d: -f2 || true)"
+
+    if (( signal >= 65 )); then
+        alt="wifi-strong"
+    elif (( signal >= 35 )); then
+        alt="wifi-mid"
+    else
+        alt="wifi-weak"
+    fi
+
+    local tip="Wi-Fi: ${ssid} (${signal}%)"
+    if [[ -n "$ip" ]]; then
+        tip+=$'\n'"IP: ${ip}"
+    fi
+    tip+=$'\n'"Left-click: Wi-Fi Menu | Right-click: Turn Wi-Fi Off"
+
+    jq -nc --arg alt "$alt" --arg tip "$tip" '{
+        alt: $alt,
+        text: "",
+        tooltip: $tip
+    }'
+}
+
+toggle_radio() {
+    local radio
+    radio="$(nmcli radio wifi 2>/dev/null || echo "disabled")"
+    if [[ "$radio" == "enabled" ]]; then
+        nmcli radio wifi off
+        notify "Wi-Fi Disabled" "Wireless radio turned off"
+    else
+        nmcli radio wifi on
+        notify "Wi-Fi Enabled" "Scanning for networks..."
+    fi
+}
+
+disconnect_active() {
+    local active_ssid
+    active_ssid="$(get_active_wifi_ssid || true)"
+    if [[ -n "$active_ssid" ]]; then
+        nmcli connection down id "$active_ssid" >/dev/null 2>&1 || true
+        notify "Wi-Fi Disconnected" "Disconnected from ${active_ssid}"
+    else
+        notify "Wi-Fi" "No active Wi-Fi connection"
+    fi
+}
+
+status_banner() {
+    local radio
+    radio="$(nmcli radio wifi 2>/dev/null || echo "disabled")"
+    if [[ "$radio" != "enabled" ]]; then
+        printf "<span color='#7f8a5a'>󰤮  Wi-Fi radio is off</span>"
+        return
+    fi
+
+    local wifi_dev
+    wifi_dev="$(nmcli -t -f TYPE,STATE,CONNECTION,DEVICE dev status 2>/dev/null | awk -F: '$1=="wifi" && $2=="connected" {print; exit}')"
+    if [[ -n "$wifi_dev" ]]; then
+        local ssid dev signal ip esc_ssid
+        ssid="$(echo "$wifi_dev" | cut -d: -f3)"
+        dev="$(echo "$wifi_dev" | cut -d: -f4)"
+        signal="$(nmcli -t -f ACTIVE,SIGNAL dev wifi 2>/dev/null | awk -F: '$1=="yes" {print $2; exit}' || true)"
+        ip="$(nmcli -t -f IP4.ADDRESS dev show "$dev" 2>/dev/null | head -n 1 | cut -d: -f2 | cut -d/ -f1 || true)"
+        esc_ssid="$(escape_pango "$ssid")"
+        printf "<span color='#9ece6a'>●</span> <span color='#e6f0c2'><b>%s</b></span> <span color='#7f8a5a'>· %s%%%s</span>" \
+            "$esc_ssid" "${signal:-0}" "${ip:+ · $ip}"
+    else
+        printf "<span color='#7f8a5a'>○  Not connected to Wi-Fi</span>"
+    fi
+}
+
+prompt_input() {
+    local prompt_icon="$1"
+    local placeholder="$2"
+    local msg="$3"
+    local is_pass="${4:-false}"
+
+    local -a cmd=(
+        rofi -dmenu -i
+        -theme "$THEME"
+        -theme-str "$COMPACT_OVERRIDE"
+        -theme-str "entry { placeholder: \"${placeholder}\"; }"
+        -p "$prompt_icon"
+        -mesg "$msg"
+    )
+    if [[ "$is_pass" == "true" ]]; then
+        cmd+=(-password)
+    fi
+    "${cmd[@]}" </dev/null || true
+}
+
+connect_with_password() {
+    local ssid="$1"
+    local esc_ssid
+    esc_ssid="$(escape_pango "$ssid")"
+    local pass
+    pass="$(prompt_input "󰌾" "Enter Wi-Fi password..." "<span color='#e6f0c2'>Password for <b>${esc_ssid}</b></span>" "true")"
+    if [[ -z "$pass" ]]; then
+        return 0
+    fi
+
+    notify "Connecting..." "Joining ${ssid}"
+    local err
+    if err="$(nmcli dev wifi connect "$ssid" password "$pass" 2>&1)"; then
+        notify "Wi-Fi Connected" "Connected to ${ssid}"
+    else
+        notify "Connection Failed" "${err}"
+    fi
+}
+
+connect_network() {
+    local ssid="$1"
+    local security="$2"
+    local is_saved="$3"
+
+    if [[ "$is_saved" == "yes" ]]; then
+        notify "Connecting..." "Joining saved network ${ssid}"
+        if nmcli connection up id "$ssid" >/dev/null 2>&1; then
+            notify "Wi-Fi Connected" "Connected to ${ssid}"
+            return 0
+        fi
+        # Saved credentials failed — fall through to password prompt if secured
+        if [[ -n "$security" && "$security" != "--" ]]; then
+            connect_with_password "$ssid"
+            return 0
+        fi
+    fi
+
+    if [[ -n "$security" && "$security" != "--" ]]; then
+        connect_with_password "$ssid"
+    else
+        notify "Connecting..." "Joining open network ${ssid}"
+        local err
+        if err="$(nmcli dev wifi connect "$ssid" 2>&1)"; then
+            notify "Wi-Fi Connected" "Connected to ${ssid}"
+        else
+            notify "Connection Failed" "${err}"
+        fi
+    fi
+}
+
+active_network_submenu() {
+    local ssid="$1"
+    local esc_ssid
+    esc_ssid="$(escape_pango "$ssid")"
+    local choice
+    choice="$(printf '%s\n%s\n%s\n' \
+        "<span color='#e6f0c2'>󰖪   Disconnect</span>" \
+        "<span color='#e6f0c2'>󰆴   Forget Network</span>" \
+        "<span color='#7f8a5a'>󰌍   Back</span>" \
+        | rofi -dmenu -i -markup-rows -format i \
+            -theme "$THEME" \
+            -theme-str 'box-actions { enabled: false; } listview { lines: 3; } entry { placeholder: "Choose action..."; }' \
+            -p "󰤨" \
+            -mesg "<span color='#9ece6a'>●</span> <span color='#e6f0c2'><b>${esc_ssid}</b></span>" \
+        || true)"
+
+    case "$choice" in
+        0)
+            nmcli connection down id "$ssid" >/dev/null 2>&1 || true
+            notify "Wi-Fi Disconnected" "Disconnected from ${ssid}"
+            ;;
+        1)
+            nmcli connection delete id "$ssid" >/dev/null 2>&1 || true
+            notify "Network Forgotten" "Removed saved profile for ${ssid}"
+            ;;
+        2)
+            open_menu "no"
+            ;;
+    esac
+}
+
+connect_hidden() {
+    local ssid
+    ssid="$(prompt_input "󰛐" "Hidden network SSID..." "<span color='#e6f0c2'>Connect to Hidden Network</span>" "false")"
+    if [[ -z "$ssid" ]]; then
+        return 0
+    fi
+    local esc_ssid
+    esc_ssid="$(escape_pango "$ssid")"
+    local pass
+    pass="$(prompt_input "󰌾" "Password (leave empty if open)..." "<span color='#e6f0c2'>Security for <b>${esc_ssid}</b></span>" "true")"
+
+    notify "Connecting..." "Joining hidden network ${ssid}"
+    local err
+    if [[ -n "$pass" ]]; then
+        if err="$(nmcli dev wifi connect "$ssid" password "$pass" hidden yes 2>&1)"; then
+            notify "Wi-Fi Connected" "Connected to ${ssid}"
+        else
+            notify "Connection Failed" "${err}"
+        fi
+    else
+        if err="$(nmcli dev wifi connect "$ssid" hidden yes 2>&1)"; then
+            notify "Wi-Fi Connected" "Connected to ${ssid}"
+        else
+            notify "Connection Failed" "${err}"
+        fi
+    fi
+}
+
+build_menu_data() {
+    local rescan="${1:-no}"
+    ROWS=()
+    TYPES=()
+    SSIDS=()
+    SECS=()
+    SAVED_FLAGS=()
+
+    local radio
+    radio="$(nmcli radio wifi 2>/dev/null || echo "disabled")"
+    if [[ "$radio" != "enabled" ]]; then
+        return
+    fi
+
+    # Build lookup map of saved Wi-Fi connection names
+    declare -A saved_map=()
+    while IFS= read -r name; do
+        [[ -n "$name" ]] && saved_map["$name"]=1
+    done < <(nmcli -t -f NAME,TYPE connection show 2>/dev/null | awk -F: '$2=="802-11-wireless" {print $1}')
+
+    # Deduplicate Wi-Fi scan results, preserving strongest signal & active flag
+    declare -A seen_sig=()
+    declare -A seen_sec=()
+    declare -A seen_active=()
+    local -a ordered_ssids=()
+
+    while IFS= read -r line; do
+        local in_use rest sig sec ssid
+        in_use="${line%%:*}"
+        rest="${line#*:}"
+        sig="${rest%%:*}"
+        rest="${rest#*:}"
+        sec="${rest%%:*}"
+        ssid="${rest#*:}"
+        ssid="${ssid//\\:/:}"
+
+        [[ -z "$ssid" ]] && continue
+        sig="${sig:-0}"
+
+        if [[ -z "${seen_sig[$ssid]+x}" ]]; then
+            ordered_ssids+=("$ssid")
+            seen_sig["$ssid"]="$sig"
+            seen_sec["$ssid"]="$sec"
+            seen_active["$ssid"]="$([[ "$in_use" == "*" ]] && echo "yes" || echo "no")"
+        else
+            if [[ "$in_use" == "*" ]]; then
+                seen_active["$ssid"]="yes"
+            fi
+            if (( sig > seen_sig[$ssid] )); then
+                seen_sig["$ssid"]="$sig"
+                seen_sec["$ssid"]="$sec"
+            fi
+        fi
+    done < <(nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID dev wifi list --rescan "$rescan" 2>/dev/null || true)
+
+    # Active network(s) first
+    local ssid
+    for ssid in "${ordered_ssids[@]}"; do
+        if [[ "${seen_active[$ssid]}" == "yes" ]]; then
+            local icon esc_ssid sig sec
+            sig="${seen_sig[$ssid]}"
+            sec="${seen_sec[$ssid]}"
+            icon="$(signal_icon "$sig")"
+            esc_ssid="$(escape_pango "$ssid")"
+            ROWS+=("<span color='#9ece6a'>${icon}</span>   <b>${esc_ssid}</b>   <span color='#9ece6a'>● Connected</span> <span color='#7f8a5a'>${sig}%</span>")
+            TYPES+=("active")
+            SSIDS+=("$ssid")
+            SECS+=("$sec")
+            SAVED_FLAGS+=("yes")
+        fi
+    done
+
+    # Remaining networks
+    for ssid in "${ordered_ssids[@]}"; do
+        if [[ "${seen_active[$ssid]}" != "yes" ]]; then
+            local icon esc_ssid sig sec lock_str saved_str is_saved
+            sig="${seen_sig[$ssid]}"
+            sec="${seen_sec[$ssid]}"
+            icon="$(signal_icon "$sig")"
+            esc_ssid="$(escape_pango "$ssid")"
+            lock_str=""
+            [[ -n "$sec" && "$sec" != "--" ]] && lock_str="󰌾 "
+            if [[ -n "${saved_map[$ssid]+x}" ]]; then
+                is_saved="yes"
+                saved_str="󰆓 Saved · "
+            else
+                is_saved="no"
+                saved_str=""
+            fi
+            ROWS+=("<span color='#7f8a5a'>${icon}</span>   ${esc_ssid}   <span color='#7f8a5a'>${saved_str}${lock_str}${sig}%</span>")
+            TYPES+=("network")
+            SSIDS+=("$ssid")
+            SECS+=("$sec")
+            SAVED_FLAGS+=("$is_saved")
+        fi
+    done
+
+    # Hidden network option at the bottom of the network list
+    ROWS+=("<span color='#7f8a5a'>󰛐   Connect to Hidden Network</span>")
+    TYPES+=("hidden"); SSIDS+=(""); SECS+=(""); SAVED_FLAGS+=("no")
+}
+
+open_menu() {
+    local rescan="${1:-no}"
+
+    # Click-to-toggle if rofi is already open (only on initial user click)
+    if [[ "$rescan" == "no" ]] && pgrep -x rofi >/dev/null 2>&1; then
+        pkill -x rofi
+        return 0
+    fi
+
+    local radio active_ssid banner theme_override
+    radio="$(nmcli radio wifi 2>/dev/null || echo "disabled")"
+    active_ssid="$(get_active_wifi_ssid || true)"
+
+    if [[ "$rescan" == "yes" && "$radio" == "enabled" ]]; then
+        notify "Wi-Fi" "Scanning for networks..."
+    fi
+
+    build_menu_data "$rescan"
+    banner="$(status_banner)"
+
+    theme_override=""
+    if [[ "$radio" != "enabled" ]]; then
+        theme_override='window { width: 380px; } inputbar { enabled: false; } listview { enabled: false; } button-disconnect { enabled: false; } button-rescan { enabled: false; } button-toggle { content: "󰤨  Turn Wi-Fi On"; text-color: #9ece6a; }'
+    elif [[ -z "$active_ssid" ]]; then
+        theme_override='button-disconnect { enabled: false; }'
+    fi
+
+    local idx="" rc=0
+    if (( ${#ROWS[@]} > 0 )); then
+        idx="$(printf '%s\n' "${ROWS[@]}" \
+            | rofi -dmenu -i -markup-rows -format i \
+                -theme "$THEME" \
+                ${theme_override:+-theme-str "$theme_override"} \
+                -p "󰤨" \
+                -mesg "$banner" \
+            )" || rc=$?
+    else
+        idx="$(rofi -dmenu -i -markup-rows -format i \
+            -theme "$THEME" \
+            ${theme_override:+-theme-str "$theme_override"} \
+            -p "󰤨" \
+            -mesg "$banner" \
+            </dev/null)" || rc=$?
+    fi
+
+    # Handle custom button clicks / Alt+1..3 actions
+    case "$rc" in
+        10)
+            disconnect_active
+            return 0
+            ;;
+        11)
+            toggle_radio
+            if [[ "$radio" != "enabled" ]]; then
+                sleep 1.5
+                open_menu "yes"
+            fi
+            return 0
+            ;;
+        12)
+            open_menu "yes"
+            return 0
+            ;;
+        0)
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+
+    [[ -z "$idx" ]] && return 0
+
+    local action="${TYPES[$idx]}"
+    local ssid="${SSIDS[$idx]}"
+    local sec="${SECS[$idx]}"
+    local is_saved="${SAVED_FLAGS[$idx]}"
+
+    case "$action" in
+        hidden)  connect_hidden ;;
+        active)  active_network_submenu "$ssid" ;;
+        network) connect_network "$ssid" "$sec" "$is_saved" ;;
+    esac
+}
+
+case "${1:-status}" in
+    status)     print_status ;;
+    open)       open_menu "no" ;;
+    rescan)     open_menu "yes" ;;
+    toggle)     toggle_radio ;;
+    disconnect) disconnect_active ;;
+    debug-list) build_menu_data "no"; printf '%s\n' "${ROWS[@]}" ;;
+    *)
+        echo "Usage: $0 {status|open|rescan|toggle|disconnect|debug-list}" >&2
+        exit 1
+        ;;
+esac

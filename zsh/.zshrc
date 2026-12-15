@@ -119,7 +119,6 @@ source $ZSH/oh-my-zsh.sh
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
-export PATH=$PATH:/home/nelman/.nvm/versions/node/v22.21.0/bin
 
 # ----- Custom Aliases -----
 alias ls="eza --icons"
@@ -129,19 +128,25 @@ alias la="eza -la --icons --git"
 # _________________________________________________________
 # GNU STOW ALIASES
 # deploy or update ALL packages inside dotfiles directory simultaneously
-alias dots-deploy="cd ~/.dotfiles && stow */"
+alias dots-deploy="(cd ~/.dotfiles && stow */)"
+
+# deploy only Omarchy-portable packages (excludes legacy hypr/hyprpanel/rofi)
+alias dots-deploy-portable="(cd ~/.dotfiles && stow btop fastfetch ghostty git kitty scripts ssh vscode yazi zsh)"
 
 # unstow (completely remove symlinks) to safely reset system state
-alias dots-reap="cd ~/.dotfiles && stow -D */"
+alias dots-reap="(cd ~/.dotfiles && stow -D */)"
 
 
 
 # Added by Antigravity CLI installer
-export PATH="/home/nelman/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 
 
-# Auto-start ssh-agent and add key on terminal launch
-if [ -z "$SSH_AUTH_SOCK" ] ; then
-  eval "$(ssh-agent -s)" > /dev/null
-  ssh-add ~/.ssh/id_ed25519 2>/dev/null
+# Prefer systemd user ssh-agent.socket; fall back to ssh-agent only if unavailable
+if [ -z "$SSH_AUTH_SOCK" ]; then
+  if [ -S "${XDG_RUNTIME_DIR:-/run/user/$UID}/ssh-agent.socket" ]; then
+    export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR:-/run/user/$UID}/ssh-agent.socket"
+  else
+    eval "$(ssh-agent -s)" > /dev/null
+  fi
 fi

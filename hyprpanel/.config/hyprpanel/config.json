@@ -1,5 +1,7 @@
 {
-  "bar.customModules.storage.paths": ["/"],
+  "bar.customModules.storage.paths": [
+    "/"
+  ],
   "theme.font.name": "JetBrainsMono Nerd Font",
   "theme.font.label": "JetBrainsMono Nerd Font Medium",
   "theme.font.size": "0.85rem",
@@ -145,7 +147,10 @@
   "theme.bar.buttons.dashboard.border": "#7f8a5a",
   "theme.bar.buttons.dashboard.background": "#0c0c09",
   "theme.bar.buttons.dashboard.icon": "#9ece6a",
-  "bar.systray.ignore": ["Antigravity_status_icon_1", "Antigravity"],
+  "bar.systray.ignore": [
+    "Antigravity_status_icon_1",
+    "Antigravity"
+  ],
   "theme.bar.buttons.systray.enableBorder": true,
   "theme.bar.buttons.systray.border": "#7f8a5a",
   "theme.bar.buttons.systray.customIcon": "#7f8a5a",
@@ -380,8 +385,15 @@
   "menus.volume.raiseMaximumVolume": true,
   "bar.layouts": {
     "0": {
-      "left": ["dashboard", "workspaces", "cpu", "ram"],
-      "middle": ["clock"],
+      "left": [
+        "dashboard",
+        "workspaces",
+        "cpu",
+        "ram"
+      ],
+      "middle": [
+        "clock"
+      ],
       "right": [
         "updates",
         "hypridle",
@@ -395,14 +407,32 @@
       ]
     },
     "1": {
-      "left": ["dashboard", "workspaces"],
-      "middle": ["clock"],
-      "right": ["custom/recorder", "volume", "notifications"]
+      "left": [
+        "dashboard",
+        "workspaces"
+      ],
+      "middle": [
+        "clock"
+      ],
+      "right": [
+        "custom/recorder",
+        "volume",
+        "notifications"
+      ]
     },
     "2": {
-      "left": ["dashboard", "workspaces"],
-      "middle": ["clock"],
-      "right": ["custom/recorder", "volume", "notifications"]
+      "left": [
+        "dashboard",
+        "workspaces"
+      ],
+      "middle": [
+        "clock"
+      ],
+      "right": [
+        "custom/recorder",
+        "volume",
+        "notifications"
+      ]
     }
   }
 }

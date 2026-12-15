@@ -1,0 +1,161 @@
+/* Custom Olive/Sage Rofi Wi-Fi Theme — harmonized with HyprPanel & Hyprland */
+
+* {
+    font: "JetBrainsMono Nerd Font 10.5";
+
+    bg:           #0c0c09eb;
+    bg-card:      #12130f;
+    bg-selected:  #1a1c16;
+    bg-accent:    #455a5c44;
+
+    fg:           #e6f0c2;
+    fg-muted:     #7f8a5a;
+    border-col:   #203336;
+    accent:       #9ece6a;
+
+    background-color: transparent;
+    text-color:       @fg;
+    margin:           0px;
+    padding:          0px;
+    spacing:          0px;
+}
+
+window {
+    location:         center;
+    anchor:           center;
+    width:            460px;
+    background-color: @bg;
+    border:           1px solid;
+    border-color:     @border-col;
+    border-radius:    12px;
+    padding:          16px;
+}
+
+mainbox {
+    background-color: transparent;
+    spacing:          10px;
+    children:         [ "inputbar", "message", "box-actions", "listview" ];
+}
+
+inputbar {
+    background-color: @bg-card;
+    border:           1px solid;
+    border-color:     @border-col;
+    border-radius:    8px;
+    padding:          10px 12px;
+    spacing:          10px;
+    children:         [ "prompt", "entry" ];
+}
+
+prompt {
+    background-color: transparent;
+    text-color:       @accent;
+    padding:          0px 6px 0px 0px;
+    vertical-align:   0.5;
+}
+
+entry {
+    background-color:  transparent;
+    text-color:        @fg;
+    placeholder:       "Search Wi-Fi networks...";
+    placeholder-color: @fg-muted;
+    vertical-align:    0.5;
+}
+
+message {
+    background-color: @bg-card;
+    border:           1px solid;
+    border-color:     @border-col;
+    border-radius:    8px;
+    padding:          8px 12px;
+}
+
+textbox {
+    background-color: transparent;
+    text-color:       @fg-muted;
+    markup:           true;
+    vertical-align:   0.5;
+}
+
+box-actions {
+    background-color: transparent;
+    orientation:      horizontal;
+    spacing:          8px;
+    expand:           false;
+    children:         [ "button-disconnect", "button-toggle", "button-rescan" ];
+}
+
+button-disconnect,
+button-toggle,
+button-rescan {
+    background-color: @bg-card;
+    border:           1px solid;
+    border-color:     @border-col;
+    border-radius:    8px;
+    padding:          8px 10px;
+    horizontal-align: 0.5;
+    vertical-align:   0.5;
+    expand:           true;
+    cursor:           pointer;
+}
+
+button-disconnect {
+    content:    "󰖪  Disconnect";
+    text-color: @fg;
+    action:     "kb-custom-1";
+}
+
+button-toggle {
+    content:    "󰤮  Wi-Fi Off";
+    text-color: @fg;
+    action:     "kb-custom-2";
+}
+
+button-rescan {
+    content:    "󰑐  Rescan";
+    text-color: @accent;
+    action:     "kb-custom-3";
+}
+
+listview {
+    background-color: transparent;
+    lines:            7;
+    columns:          1;
+    spacing:          4px;
+    border:           0px;
+    scrollbar:        false;
+    fixed-height:     false;
+    dynamic:          true;
+    cycle:            true;
+}
+
+element {
+    background-color: transparent;
+    text-color:       @fg;
+    padding:          9px 12px;
+    border-radius:    8px;
+    border:           1px solid;
+    border-color:     transparent;
+}
+
+element normal.normal,
+element alternate.normal,
+element normal.active,
+element alternate.active {
+    background-color: transparent;
+    text-color:       @fg;
+}
+
+element selected.normal,
+element selected.active {
+    background-color: @bg-selected;
+    border-color:     @border-col;
+    text-color:       @fg;
+}
+
+element-text {
+    background-color: transparent;
+    text-color:       inherit;
+    vertical-align:   0.5;
+    markup:           true;
+}
